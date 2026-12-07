@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>D8 Duplicate Fixer For AIXs</title>
+<title>AIX D8 Duplicate Fixer</title>
 <style>
 :root{--bg:#ffffff;--card:#ffffff;color-scheme:light;--tx:#1b1f24;--mu:#5d6570;--bd:#e3e6ea;--ac:#2563eb;--ok:#15803d;--bad:#b91c1c;--wa:#b45309;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 html{scroll-padding-top:env(safe-area-inset-top,0px)}
@@ -34,21 +34,29 @@ button:disabled{opacity:.5;cursor:not-allowed}
 .wa-btn:hover{background:#1ebe5a}
 footer{margin-top:26px;padding-top:16px;border-top:1px solid var(--bd);text-align:center;color:var(--mu);font-size:14px}
 footer a.site{color:var(--ac);text-decoration:none;font-weight:600}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;padding:16px;z-index:50}
+.modal.show{display:flex}
+.box{background:#fff;border-radius:14px;padding:22px;max-width:460px;width:100%;box-shadow:0 10px 40px rgba(0,0,0,.25)}
+.box h2{font-size:20px}
+.box input{width:100%;font:inherit;padding:10px;border:1px solid var(--bd);border-radius:8px;margin:8px 0}
+.err{color:var(--bad);font-size:14px;margin:6px 0 10px}
+.buy{display:inline-block;background:#0070ba;color:#fff;text-decoration:none;font-weight:600;padding:10px 18px;border-radius:8px}
+.buy:hover{background:#005c99}
 </style>
 </head>
 <body>
 <main>
-<h1>D8 Duplicate Fixer - Fix Multiple Extensions In One Tap</h1>
+<h1>AIX D8 Duplicate Fixer</h1>
 <p class="sub">Load several .aix extensions, find classes bundled in more than one, choose where each library should stay, and download the fixed set. Everything runs in your browser; files are never uploaded.</p>
 
 <div class="card use">
   <h2>Why this tool matters</h2>
-  <p style="margin:0 0 6px">App Inventor, Kodular & Niotron builds fail with a <b>D8 "Type X is defined multiple times"</b> error when two or more extensions bundle the same library (such as Gson, OkHttp or AndroidX). The build stops and you get no APK, and the error message does not tell you which extension to fix.</p>
+  <p style="margin:0 0 6px">App Inventor builds fail with a <b>D8 "Type X is defined multiple times"</b> error when two extensions bundle the same library (such as Gson, OkHttp or AndroidX). The build stops and you get no APK, and the error message does not tell you which extension to fix.</p>
   <ul>
     <li><b>Find the conflict fast:</b> see exactly which libraries are duplicated and which extensions contain them.</li>
     <li><b>Fix it without source code:</b> remove the duplicate from the extension you choose, with no coding or rebuilding.</li>
     <li><b>Keep your project working:</b> use several extensions together without dropping the ones you need.</li>
-    <li><b>Safe & Secure:</b> everything runs in your browser and your files are never uploaded.</li>
+    <li><b>Private and free:</b> everything runs in your browser and your files are never uploaded.</li>
   </ul>
 </div>
 
@@ -70,6 +78,19 @@ footer a.site{color:var(--ac);text-decoration:none;font-weight:600}
 <footer>Developed by <a class="site" href="https://btechdev.in" target="_blank" rel="noopener">Bharat Technologies</a><br><a class="site" href="https://btechdev.in" target="_blank" rel="noopener" style="font-weight:400">btechdev.in</a></footer>
 </main>
 
+<div class="modal" id="lic" role="dialog" aria-modal="true" aria-labelledby="lict">
+  <div class="box">
+    <h2 id="lict">Enter license key</h2>
+    <p style="margin:0;color:var(--mu);font-size:14px">A license key is required to apply fixes and download your extensions.</p>
+    <input id="key" type="text" placeholder="Paste your license key" autocomplete="off" spellcheck="false">
+    <div class="err" id="keyerr" hidden>
+      Invalid license key. Purchase a lifetime license key from the developer to build your apps with multiple extensions.
+      <div style="margin-top:10px"><a class="buy" href="https://www.paypal.com/ncp/payment/67TBA7E9RLWP8" target="_blank" rel="noopener">Buy Now</a></div>
+    </div>
+    <div class="row" style="margin-top:6px"><button class="p" id="verify">Verify &amp; Download</button><button id="cancel">Cancel</button>
+    <a class="buy" style="background:transparent;color:var(--ac);padding:8px 6px" href="https://www.paypal.com/ncp/payment/67TBA7E9RLWP8" target="_blank" rel="noopener">Buy Now</a></div>
+  </div>
+</div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script>
 const exts = []; // {name, zip, jars:{path:{zip, classes:Set}}, total}
@@ -158,10 +179,35 @@ function render(){
   r.innerHTML = h;
   document.querySelectorAll('input[type=radio]').forEach(el => el.onchange = () => { groups[+el.name.slice(1)].keep = +el.value; });
   $('auto').onclick = () => { groups.forEach(x => x.keep = x.exts[0]); render(); };
-  $('fix').onclick = fix;
+  $('fix').onclick = askLicense;
 }
 
-async function fix(){
+
+const KEY_HASH = "c84abbaf38d07f31986e23a671ac85e7eb4b52c0c9d4f3d1638c5dec0c735496";
+async function sha256(t){
+  if (!(window.crypto && crypto.subtle)) throw new Error('Secure context required (use https).');
+  const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t));
+  return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2,'0')).join('');
+}
+function showLic(on){ $('lic').classList.toggle('show', on); if (on){ $('keyerr').hidden = true; $('key').focus(); } }
+async function askLicense(){
+  let saved = null; try { saved = localStorage.getItem('aixLic'); } catch(e){}
+  if (saved === KEY_HASH){ doFix(); return; }
+  $('key').value = ''; showLic(true);
+}
+$('cancel').onclick = () => showLic(false);
+$('key').onkeydown = e => { if (e.key === 'Enter') $('verify').click(); };
+$('verify').onclick = async () => {
+  try {
+    const h = await sha256($('key').value.trim());
+    if (h === KEY_HASH){
+      try { localStorage.setItem('aixLic', h); } catch(e){}
+      showLic(false); doFix();
+    } else { $('keyerr').hidden = false; }
+  } catch(e){ $('keyerr').hidden = false; $('keyerr').firstChild.textContent = e.message; }
+};
+
+async function doFix(){
   const btn = $('fix'); btn.disabled = true; btn.textContent = 'Working…';
   try {
     // classes to remove per extension index
